@@ -3,49 +3,53 @@ const API_URL = window.APP_CONFIG.API_BASE_URL;
 function showLoading() {
     const loadingState = document.getElementById("loadingState");
     const dashboardContent = document.getElementById("dashboardContent");
+    const rightProgressPanel = document.getElementById("rightProgressPanel");
     const errorAlert = document.getElementById("errorAlert");
 
     if (loadingState) {
         loadingState.classList.remove("hidden");
-        loadingState.classList.remove("d-none");
     }
     if (dashboardContent) {
         dashboardContent.classList.add("hidden");
-        dashboardContent.classList.add("d-none");
+    }
+    if (rightProgressPanel) {
+        rightProgressPanel.classList.add("hidden");
     }
     if (errorAlert) {
         errorAlert.classList.add("hidden");
-        errorAlert.classList.add("d-none");
     }
 }
 
 function showDashboard() {
     const loadingState = document.getElementById("loadingState");
     const dashboardContent = document.getElementById("dashboardContent");
+    const rightProgressPanel = document.getElementById("rightProgressPanel");
 
     if (loadingState) {
         loadingState.classList.add("hidden");
-        loadingState.classList.add("d-none");
     }
     if (dashboardContent) {
         dashboardContent.classList.remove("hidden");
-        dashboardContent.classList.remove("d-none");
+    }
+    if (rightProgressPanel) {
+        rightProgressPanel.classList.remove("hidden");
     }
 }
 
 function showError(message) {
     const loadingState = document.getElementById("loadingState");
+    const rightProgressPanel = document.getElementById("rightProgressPanel");
     const alert = document.getElementById("errorAlert");
 
     if (loadingState) {
         loadingState.classList.add("hidden");
-        loadingState.classList.add("d-none");
     }
-
+    if (rightProgressPanel) {
+        rightProgressPanel.classList.add("hidden");
+    }
     if (alert) {
         alert.innerText = message;
         alert.classList.remove("hidden");
-        alert.classList.remove("d-none");
     }
 }
 
@@ -59,6 +63,15 @@ function formatPredictedAt(value) {
         dateStyle: "medium",
         timeStyle: "short"
     });
+}
+
+function getBarWidth(value, maxValue) {
+    const numericValue = Number(value) || 0;
+    if (numericValue <= 0) {
+        return "0%";
+    }
+    const percent = Math.min(100, Math.max(4, (numericValue / maxValue) * 100));
+    return `${percent.toFixed(0)}%`;
 }
 
 async function loadLearningProfile() {
@@ -122,22 +135,65 @@ async function loadLearningProfile() {
 }
 
 function renderActivity(activity) {
+    const completionRate = Number(activity.completion_rate) || 0;
+    const quizScore = Number(activity.quiz_scores) || 0;
+    const videosWatched = Number(activity.number_of_videos_watched) || 0;
+    const quizzesTaken = Number(activity.number_of_quizzes_taken) || 0;
+    const maxQuizzes = Math.max(10, quizzesTaken);
+
     const completionRateEl = document.getElementById("completionRate");
-    const quizScoreEl = document.getElementById("quizScore");
-    const videosWatchedEl = document.getElementById("videosWatched");
-    const quizzesTakenEl = document.getElementById("quizzesTaken");
+    const completionRateBarEl = document.getElementById("completionRateBar");
     const progressTextEl = document.getElementById("progressText");
     const progressBarEl = document.getElementById("progressBar");
+    const quizScoreEl = document.getElementById("quizScore");
+    const quizScoreBarEl = document.getElementById("quizScoreBar");
+    const videosWatchedEl = document.getElementById("videosWatched");
+    const videosWatchedBarEl = document.getElementById("videosWatchedBar");
+    const quizzesTakenEl = document.getElementById("quizzesTaken");
+    const quizzesTakenBarEl = document.getElementById("quizzesTakenBar");
 
-    if (completionRateEl) completionRateEl.innerText = `${activity.completion_rate}%`;
-    if (quizScoreEl) quizScoreEl.innerText = activity.quiz_scores;
-    if (videosWatchedEl) videosWatchedEl.innerText = activity.number_of_videos_watched;
-    if (quizzesTakenEl) quizzesTakenEl.innerText = activity.number_of_quizzes_taken;
-    if (progressTextEl) progressTextEl.innerText = `${activity.completion_rate}%`;
+    const recentMilestoneStatusEl = document.getElementById("recentMilestoneStatus");
+    const recentQuizMetaEl = document.getElementById("recentQuizMeta");
+    const recentQuizScoreEl = document.getElementById("recentQuizScore");
+    const recentVideosCountEl = document.getElementById("recentVideosCount");
+    const activityStatusBadgeEl = document.getElementById("activityStatusBadge");
 
+    if (completionRateEl) completionRateEl.innerText = `${completionRate}%`;
+    if (completionRateBarEl) completionRateBarEl.style.width = getBarWidth(completionRate, 100);
+
+    if (progressTextEl) progressTextEl.innerText = `${completionRate}%`;
     if (progressBarEl) {
-        progressBarEl.style.width = `${activity.completion_rate}%`;
-        progressBarEl.setAttribute("aria-valuenow", activity.completion_rate);
+        progressBarEl.style.width = getBarWidth(completionRate, 100);
+        const progressWrapper = progressBarEl.parentElement;
+        if (progressWrapper) {
+            progressWrapper.setAttribute("aria-valuenow", completionRate);
+        }
+    }
+
+    if (quizScoreEl) quizScoreEl.innerText = `${quizScore} pt`;
+    if (quizScoreBarEl) quizScoreBarEl.style.width = getBarWidth(quizScore, 100);
+
+    if (videosWatchedEl) videosWatchedEl.innerText = videosWatched;
+    if (videosWatchedBarEl) videosWatchedBarEl.style.width = getBarWidth(videosWatched, 20);
+
+    if (quizzesTakenEl) quizzesTakenEl.innerText = `${quizzesTaken} of ${maxQuizzes}`;
+    if (quizzesTakenBarEl) quizzesTakenBarEl.style.width = getBarWidth(quizzesTaken, maxQuizzes);
+
+    if (recentMilestoneStatusEl) {
+        recentMilestoneStatusEl.innerText = completionRate >= 100 ? "Completed" : "Enrolled";
+    }
+    if (recentQuizMetaEl) {
+        recentQuizMetaEl.innerText = `${quizzesTaken} of ${maxQuizzes} evaluations · ${quizzesTaken > 0 ? "Completed" : "Pending"}`;
+    }
+    if (recentQuizScoreEl) {
+        recentQuizScoreEl.innerText = `${quizScore} pt`;
+    }
+    if (recentVideosCountEl) {
+        recentVideosCountEl.innerText = `${videosWatched} ${videosWatched === 1 ? "lesson" : "lessons"}`;
+    }
+    if (activityStatusBadgeEl) {
+        const timeSpent = Number(activity.time_spent_on_course) || 0;
+        activityStatusBadgeEl.innerText = timeSpent > 0 ? `Today: Active (${timeSpent} hrs)` : "Today: Active";
     }
 }
 
@@ -151,7 +207,7 @@ function renderLearningProfile(profile) {
     if (confidenceEl) {
         const percent = (profile.confidence * 100).toFixed(0);
         confidenceEl.innerHTML = `
-            <svg class="w-3.5 h-3.5 text-ontime-teal-200 inline mr-1" fill="currentColor" viewBox="0 0 20 20">
+            <svg class="w-3.5 h-3.5 text-ontime-teal-100" fill="currentColor" viewBox="0 0 20 20">
               <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path>
             </svg>
             <span>${percent}% Confidence</span>
