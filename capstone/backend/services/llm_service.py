@@ -44,7 +44,15 @@ def fallback_description(
 def generate_learning_description(
     learning_type: str,
     student: dict,
+    previous_description: str | None = None,
 ) -> str:
+
+    refresh_instruction = ""
+    if previous_description:
+        refresh_instruction = (
+            "\n14. Buat insight baru dengan sudut pandang atau formulasi kalimat yang segar dan berbeda dari penjelasan sebelumnya, tanpa mengulang kalimat yang sama persis."
+            f"\nPenjelasan sebelumnya: {previous_description}"
+        )
 
     prompt = f"""
 Kamu sedang menjelaskan hasil profil pembelajaran secara langsung
@@ -81,7 +89,7 @@ Aturan:
 11. Jangan menyebut diri sebagai AI, model bahasa, atau asisten.
 12. Jangan mengawali jawaban dengan frasa seperti
     "Berdasarkan data yang diberikan".
-13. Berikan hanya isi penjelasan, tanpa judul atau label tambahan.
+13. Berikan hanya isi penjelasan, tanpa judul atau label tambahan.{refresh_instruction}
 """.strip()
 
     try:
@@ -90,6 +98,7 @@ Aturan:
             model=GEMINI_MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
+                temperature=0.85 if previous_description else 0.7,
                 max_output_tokens=512,
                 automatic_function_calling=
                     types.AutomaticFunctionCallingConfig(

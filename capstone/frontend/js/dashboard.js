@@ -74,6 +74,24 @@ function getBarWidth(value, maxValue) {
     return `${percent.toFixed(0)}%`;
 }
 
+async function extractApiError(response, routeNotFoundMessage) {
+    let errDetail = "";
+    try {
+        const errBody = await response.json();
+        errDetail = errBody?.detail || "";
+    } catch (_) {
+        // ignore non-JSON error body
+    }
+
+    if (response.status === 404 && errDetail === "Student profile not found") {
+        return "Student profile is not connected to this account.";
+    }
+    if (response.status === 404 && errDetail === "Not Found") {
+        return routeNotFoundMessage;
+    }
+    return errDetail || `API error: ${response.status}`;
+}
+
 async function loadLearningProfile() {
     showLoading();
 
@@ -110,12 +128,13 @@ async function loadLearningProfile() {
             return;
         }
 
-        if (response.status === 404) {
-            throw new Error("Student profile is not connected to this account.");
-        }
-
         if (!response.ok) {
-            throw new Error(`API error: ${response.status}`);
+            throw new Error(
+                await extractApiError(
+                    response,
+                    "Endpoint /me/learning-profile belum ditemukan di server backend."
+                )
+            );
         }
 
         const data = await response.json();
@@ -215,6 +234,88 @@ function renderLearningProfile(profile) {
     }
     if (descriptionEl) descriptionEl.innerText = profile.description;
     if (predictedAtEl) predictedAtEl.innerText = formatPredictedAt(profile.predicted_at);
+}
+
+function setRefreshLoading(isLoading) {
+    const refreshBtn = document.getElementById("refreshAnalysisBtn");
+    const refreshIcon = document.getElementById("refreshAnalysisIcon");
+    const refreshText = document.getElementById("refreshAnalysisText");
+    const descriptionEl = document.getElementById("description");
+    const predictedAtEl = document.getElementById("predictedAt");
+
+    if (refreshBtn) refreshBtn.disabled = isLoading;
+    if (refreshIcon) refreshIcon.classList.toggle("animate-spin", isLoading);
+    if (refreshText) refreshText.innerText = isLoading ? "Generating..." : "Refresh Analysis";
+    if (descriptionEl) descriptionEl.classList.toggle("opacity-60", isLoading);
+    if (predictedAtEl) predictedAtEl.classList.toggle("opacity-60", isLoading);
+}
+
+function showInlineError(message) {
+    const alert = document.getElementById("errorAlert");
+    if (alert) {
+        alert.innerText = message;
+        alert.classList.remove("hidden");
+    }
+}
+
+function clearInlineError() {
+    const alert = document.getElementById("errorAlert");
+    if (alert) {
+        alert.classList.add("hidden");
+        alert.innerText = "";
+    }
+}
+
+async function refreshLearningAnalysis() {
+    clearInlineError();
+    setRefreshLoading(true);
+
+    const {
+        data: { session }
+    } = await supabaseClient.auth.getSession();
+
+    if (!session) {
+        window.location.href = "login.html";
+        return;
+    }
+
+    try {
+        const response = await fetch(`${API_URL}/me/learning-profile/refresh`, {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${session.access_token}`
+            }
+        });
+
+        if (response.status === 401) {
+            await supabaseClient.auth.signOut();
+            window.location.href = "login.html";
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error(
+                await extractApiError(
+                    response,
+                    "Endpoint refresh belum aktif di server backend. Silakan restart server backend (uvicorn)."
+                )
+            );
+        }
+
+        const data = await response.json();
+
+        renderActivity(data.activity);
+        renderLearningProfile(data.learning_profile);
+    } catch (error) {
+        console.error(error);
+        if (error.name === "TypeError" && error.message.includes("fetch")) {
+            showInlineError("Tidak dapat terhubung ke server backend. Pastikan server backend berjalan di port yang benar (misal port 8000/8080).");
+        } else {
+            showInlineError(error.message || "Failed to refresh learning analysis.");
+        }
+    } finally {
+        setRefreshLoading(false);
+    }
 }
 
 async function logout() {

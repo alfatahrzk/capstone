@@ -56,9 +56,62 @@ app.add_middleware(
 )
 
 
+def _run_and_save_learning_analysis(
+    student: dict,
+    previous_description: str | None = None,
+) -> dict:
+    """Run ML prediction and LLM insight generation, then persist to DB."""
+    prediction = predict_learning_type(student)
+    learning_type = prediction["learning_type"]
+    confidence = prediction["confidence"]
+
+    description = generate_learning_description(
+        learning_type=learning_type,
+        student=student,
+        previous_description=previous_description,
+    )
+
+    updated_student = update_learning_profile(
+        student_id=student["student_id"],
+        learning_type=learning_type,
+        confidence=confidence,
+        description=description,
+    )
+
+    student["learning_type"] = learning_type
+    student["confidence"] = confidence
+    student["description"] = description
+
+    if updated_student:
+        student["predicted_at"] = updated_student[0]["predicted_at"]
+
+    return student
+
+
+def _build_learning_profile_response(student: dict) -> dict:
+    """Format student record into the learning-profile API response."""
+    return {
+        "student_id": student["student_id"],
+        "activity": {
+            "time_spent_on_course": student["time_spent_on_course"],
+            "number_of_videos_watched": student["number_of_videos_watched"],
+            "number_of_quizzes_taken": student["number_of_quizzes_taken"],
+            "quiz_scores": student["quiz_scores"],
+            "completion_rate": student["completion_rate"],
+        },
+        "learning_profile": {
+            "learning_type": student["learning_type"],
+            "confidence": student["confidence"],
+            "description": student["description"],
+            "predicted_at": student.get("predicted_at"),
+        },
+    }
+
+
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
 
 @app.get("/me/learning-profile")
 def get_my_learning_profile(
@@ -77,105 +130,37 @@ def get_my_learning_profile(
             detail="Student profile not found"
         )
 
-
     # Belum punya prediction
     if not student.get("learning_type"):
+        student = _run_and_save_learning_analysis(student)
 
-        prediction = predict_learning_type(
-            student
+    return _build_learning_profile_response(student)
+
+
+@app.post("/me/learning-profile/refresh")
+def refresh_my_learning_profile(
+    auth_user_id: str = Depends(
+        get_current_user_id
+    )
+):
+    """Regenerate LLM learning insight and update predicted_at timestamp."""
+    student = get_student_by_auth_user_id(
+        auth_user_id
+    )
+
+    if not student:
+        raise HTTPException(
+            status_code=404,
+            detail="Student profile not found"
         )
 
-        learning_type = (
-            prediction["learning_type"]
-        )
+    student = _run_and_save_learning_analysis(
+        student,
+        previous_description=student.get("description"),
+    )
 
-        confidence = (
-            prediction["confidence"]
-        )
+    return _build_learning_profile_response(student)
 
-
-        description = (
-            generate_learning_description(
-                learning_type=learning_type,
-                student=student,
-            )
-        )
-
-
-        updated_student = (
-            update_learning_profile(
-                student_id=student["student_id"],
-                learning_type=learning_type,
-                confidence=confidence,
-                description=description,
-            )
-        )
-
-
-        student["learning_type"] = (
-            learning_type
-        )
-
-        student["confidence"] = (
-            confidence
-        )
-
-        student["description"] = (
-            description
-        )
-
-
-        if updated_student:
-            student["predicted_at"] = (
-                updated_student[0][
-                    "predicted_at"
-                ]
-            )
-
-
-    return {
-        "student_id":
-            student["student_id"],
-
-        "activity": {
-            "time_spent_on_course":
-                student[
-                    "time_spent_on_course"
-                ],
-
-            "number_of_videos_watched":
-                student[
-                    "number_of_videos_watched"
-                ],
-
-            "number_of_quizzes_taken":
-                student[
-                    "number_of_quizzes_taken"
-                ],
-
-            "quiz_scores":
-                student["quiz_scores"],
-
-            "completion_rate":
-                student["completion_rate"],
-        },
-
-        "learning_profile": {
-            "learning_type":
-                student["learning_type"],
-
-            "confidence":
-                student["confidence"],
-
-            "description":
-                student["description"],
-
-            "predicted_at":
-                student.get(
-                    "predicted_at"
-                ),
-        },
-    }
 
 class DemoStudentRequest(BaseModel):
     email: str
